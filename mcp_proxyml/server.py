@@ -418,6 +418,7 @@ async def proxyml_synthesize_data(
     schema_name: str,
     num_points: int = 100,
     instance: list | None = None,
+    perturbation_scale: float | None = None,
 ) -> dict:
     """Generate synthetic samples from the stored feature schema.
 
@@ -425,14 +426,24 @@ async def proxyml_synthesize_data(
     that point (useful for local explanations and counterfactual search).
     Returns samples, feature_names, and feature_types.
 
+    perturbation_scale (0 < value <= 1, only with instance): how far the local
+    perturbations wander, as a fraction of each feature's std. Unset uses the
+    server default (0.1). If the model is very confident near the instance, all
+    neighbours may get one prediction and a surrogate cannot be trained on
+    them: try 0.3 to 1.0.
+
     Array features (embeddings or other vectors) are never sent to the server: put null in an array feature's slot.
     """
+    if perturbation_scale is not None and instance is None:
+        return {"error": True, "detail": "perturbation_scale only applies when instance is given."}
     async with _client() as c:
         if instance is None:
             payload = {"n": num_points, "schema_name": schema_name}
             r = await c.post("/synthesize/neighbors", content=json.dumps(payload))
         else:
             payload = {"n": num_points, "instance": instance, "schema_name": schema_name}
+            if perturbation_scale is not None:
+                payload["perturbation_scale"] = perturbation_scale
             r = await c.post("/synthesize/blended", content=json.dumps(payload))
         return _result(r)
 

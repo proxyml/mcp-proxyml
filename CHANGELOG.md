@@ -11,6 +11,9 @@ rather than written at release time.
 
 ## [Unreleased]
 
+### Added
+- `proxyml_synthesize_data` takes `perturbation_scale` (with `instance`): widen the local perturbations when the model is so confident near the instance that every neighbour gets the same prediction. Matches `synthesize_data(sample=, perturbation_scale=)` in `proxyml` 0.15.0.
+
 ## [0.1.13] - 2026-11-27
 
 ### Changed

@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -11,6 +12,7 @@ from mcp_proxyml.server import (
     proxyml_list_data_drift_checks,
     proxyml_get_challenger_summary,
     proxyml_score_champion,
+    proxyml_synthesize_data,
     proxyml_upload_challenger,
 )
 
@@ -317,3 +319,27 @@ def test_put_schema_forwards_source(monkeypatch):
     _mock_ci(monkeypatch, handler)
     asyncio.run(proxyml_put_schema({"features": [], "source": "hand_written"}, "s"))
     assert seen["body"]["source"] == "hand_written"
+
+
+def test_synthesize_data_sends_perturbation_scale_only_when_given(monkeypatch):
+    bodies = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={"samples": []})
+
+    monkeypatch.setenv("PROXYML_API_KEY", "account-key")
+    _mock_ci(monkeypatch, handler)
+
+    asyncio.run(proxyml_synthesize_data("s", 5, instance=[1, 2]))
+    asyncio.run(proxyml_synthesize_data("s", 5, instance=[1, 2], perturbation_scale=0.5))
+
+    assert bodies[0][0].endswith("/synthesize/blended")
+    assert "perturbation_scale" not in bodies[0][1]
+    assert bodies[1][1]["perturbation_scale"] == 0.5
+
+
+def test_synthesize_data_rejects_perturbation_scale_without_instance(monkeypatch):
+    monkeypatch.setenv("PROXYML_API_KEY", "account-key")
+    result = asyncio.run(proxyml_synthesize_data("s", 5, perturbation_scale=0.5))
+    assert result["error"] is True
