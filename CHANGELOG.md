@@ -11,6 +11,8 @@ rather than written at release time.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
 ### Changed
 - Predict, explain and counterfactual tools, and `proxyml_synthesize_data` with `instance`, now run on this machine.
   The values you pass are no longer sent to the server.
