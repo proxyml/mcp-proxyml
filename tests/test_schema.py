@@ -209,3 +209,11 @@ def test_infer_schema_refuses_columns_that_look_like_raw_values():
     with pytest.raises(ValueError, match="email"):
         infer_schema(df)
     assert infer_schema(df, allow_high_cardinality=["email"])["features"]
+
+
+def test_drift_summary_override_allows_new_raw_values():
+    base = infer_schema(pd.DataFrame({"city": ["a", "b"] * 20}))["features"]
+    recent = pd.DataFrame({"city": [f"town{i}" for i in range(30)]})
+    with pytest.raises(ValueError, match="city"):
+        infer_schema_like(recent, base)
+    assert infer_schema_like(recent, base, allow_high_cardinality=["city"])["features"]

@@ -111,6 +111,7 @@ async def proxyml_train_challenger(
     immutable_cols: list[str] | None = None,
     feature_names: list[str] | None = None,
     champion_predictions: list | None = None,
+    allow_high_cardinality: list[str] | None = None,
 ) -> dict:
     """Train a local challenger model on a CSV file and assemble an upload-ready payload.
 
@@ -155,7 +156,10 @@ async def proxyml_train_challenger(
             immutable_cols=immutable_cols,
             feature_names=feature_names,
             champion_predictions=champion_predictions,
+            allow_high_cardinality=allow_high_cardinality,
         )
+    except ValueError as exc:
+        return {"error": True, "detail": str(exc)}
     except ImportError:
         return {
             "error": True,
@@ -293,6 +297,7 @@ async def proxyml_check_data_drift(
     thresholds: dict | None = None,
     baseline_n_samples: int | None = None,
     align_to_model: bool = True,
+    allow_high_cardinality: list[str] | None = None,
 ) -> dict:
     """Check whether recent data has drifted from the data a model was trained on.
 
@@ -347,7 +352,10 @@ async def proxyml_check_data_drift(
             "array_features": arrays,
         }
     try:
-        summary = infer_schema_like(df, baseline) if baseline is not None else infer_schema(df)
+        summary = (
+            infer_schema_like(df, baseline, allow_high_cardinality) if baseline is not None
+            else infer_schema(df, allow_high_cardinality=allow_high_cardinality)
+        )
     except ValueError as exc:
         return {"error": True, "detail": str(exc)}
     payload: dict = {"n_samples": int(len(df)), "features": summary["features"]}
@@ -474,7 +482,8 @@ async def proxyml_train_surrogate(
 ) -> dict:
     """Train a linear surrogate model on samples scored by the user's model.
 
-    samples: rows returned by proxyml_synthesize_data.
+    samples: rows returned by proxyml_synthesize_data. They are uploaded as they are, so never
+    pass rows from the user's own data (a CSV, say) without the user agreeing to send them.
     predictions: your model's output for each sample, in the same order.
     task: 'classification', 'regression', or 'auto' (default).
     Returns version ID, fidelity metrics, and any training warnings.

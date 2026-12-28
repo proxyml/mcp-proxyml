@@ -103,24 +103,25 @@ No other environment variables are accessed.
 | `proxyml_list_data_drift_checks` / `proxyml_get_data_drift_check` / `proxyml_delete_data_drift_check` | Model ID, snapshot ID, limit |
 | `proxyml_put_schema` | Feature schema: column names, types, and constraints |
 | `proxyml_get_schema` | Schema name (string) |
-| `proxyml_synthesize_data` | Schema name, sample count, and optionally one feature vector |
-| `proxyml_train_surrogate` | Synthetic feature vectors + your model's predictions for those vectors |
-| `proxyml_predict_batch` | Feature vectors you pass explicitly |
-| `proxyml_explain_local` / `proxyml_explain_local_batch` | Feature vector(s) you pass explicitly |
-| `proxyml_find_counterfactual` | One feature vector and a target label |
+| `proxyml_synthesize_data` | Schema name and sample count. With `instance`, only the schema is downloaded and the rows are generated locally |
+| `proxyml_train_surrogate` | The rows and predictions you pass it, whatever they are. Pass synthetic rows to keep real data local |
+| `proxyml_predict` / `proxyml_predict_batch` | Nothing about your rows — the model is downloaded and run locally |
+| `proxyml_explain_local` / `proxyml_explain_local_batch` | Nothing about your rows — run locally |
+| `proxyml_find_counterfactual` / `proxyml_find_counterfactuals` | Nothing about your rows — searched locally |
 | `proxyml_list_surrogates` / `proxyml_get_summary` / `proxyml_export_surrogate` / `proxyml_diff_models` / `proxyml_detect_drift` | Version IDs and/or threshold values (no feature data) |
 | `proxyml_get_usage` | Nothing |
 
 The typical workflow is designed so that raw training data never leaves your
 environment. `proxyml_infer_schema` derives column metadata from your CSV
-locally; `proxyml_synthesize_data` generates samples server-side from that
+locally; `proxyml_synthesize_data` generates samples from that
 schema; and `proxyml_train_surrogate` sends only those synthetic samples
 plus your model's predictions for them. Your original dataset is not
 transmitted.
 
-If you use `proxyml_explain_local`, `proxyml_predict_batch`, or
-`proxyml_find_counterfactual` with real data points rather than synthetic
-ones, those feature vectors will be sent to the ProxyML API.
+Predict, explain and counterfactual tools run on your machine. Two things can
+still carry real values: rows you hand to `proxyml_train_surrogate`, and
+category names, which are part of the schema (columns with many distinct text
+values are refused unless you list them in `allow_high_cardinality`).
 
 `proxyml_train_challenger` and `proxyml_score_champion` never call the
 ProxyML API at all — they run the SDK's local training/scoring code

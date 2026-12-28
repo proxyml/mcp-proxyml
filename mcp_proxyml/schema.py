@@ -161,7 +161,7 @@ def _new_values(base: dict, feature: dict) -> list:
     return [k for k in observed if str(k).lower() not in known]
 
 
-def _summarize_like(base: dict, s: pd.Series) -> dict:
+def _summarize_like(base: dict, s: pd.Series, allowed: bool = False) -> dict:
     name = base["name"]
     nums = _as_numbers(s)
     kind = base.get("type")
@@ -200,12 +200,13 @@ def _summarize_like(base: dict, s: pd.Series) -> dict:
             # match the baseline's spelling ("True" from a CSV, "true" from the SDK)
             spelled = {str(k).lower(): k for k in base.get("valid_categories", {})}
             feature["valid_categories"] = {spelled.get(k, k): v for k, v in feature["valid_categories"].items()}
-    _check_categories(_new_values(base, feature), len(s), name)
+    if not allowed:
+        _check_categories(_new_values(base, feature), len(s), name)
     feature["immutable"] = bool(base.get("immutable", False))
     return feature
 
 
-def infer_schema_like(df: pd.DataFrame, baseline_features: list[dict]) -> dict:
+def infer_schema_like(df: pd.DataFrame, baseline_features: list[dict], allow_high_cardinality: list[str] | None = None) -> dict:
     """Summarize a DataFrame using the column types of an existing schema.
 
     baseline_features is the "features" list of the model's schema. Columns the
@@ -219,7 +220,7 @@ def infer_schema_like(df: pd.DataFrame, baseline_features: list[dict]) -> dict:
         s = df[col].dropna()
         if col in known:
             if len(s) > 0:
-                features.append(_summarize_like(known[col], s))
+                features.append(_summarize_like(known[col], s, col in (allow_high_cardinality or [])))
         else:
-            features.extend(infer_schema(df[[col]])["features"])
+            features.extend(infer_schema(df[[col]], allow_high_cardinality=allow_high_cardinality)["features"])
     return {"features": features, "n_samples": int(len(df))}

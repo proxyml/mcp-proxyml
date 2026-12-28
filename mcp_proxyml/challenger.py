@@ -16,6 +16,7 @@ def run_challenger(
     immutable_cols: list[str] | None,
     feature_names: list[str] | None,
     champion_predictions: list | None = None,
+    allow_high_cardinality: list[str] | None = None,
 ) -> dict[str, Any]:
     """Train a local challenger model and assemble an upload-ready payload.
 
@@ -50,6 +51,7 @@ def run_challenger(
         df,
         target_col,
         immutable_cols=immutable_cols,
+        allow_high_cardinality=allow_high_cardinality,
         complexity=complexity_enum,
         feature_names=feature_names,
         task=task,
