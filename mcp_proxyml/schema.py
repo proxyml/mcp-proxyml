@@ -10,8 +10,9 @@ logger = logging.getLogger(__name__)
 def infer_schema(df: pd.DataFrame, immutable_cols: list[str] | None = None) -> dict:
     """Infer a ProxyML feature schema from a DataFrame.
 
-    Integer columns default to 'count'. Consider switching to 'categorical_ordinal'
-    for ordered categories like ratings or education level.
+    Small non-negative integers that look like counts become 'count'; wide or
+    negative ones become 'continuous'. Consider 'categorical_ordinal' for ordered
+    categories like ratings or education level.
     """
     if immutable_cols:
         unknown = set(immutable_cols) - set(df.columns)
@@ -21,7 +22,7 @@ def infer_schema(df: pd.DataFrame, immutable_cols: list[str] | None = None) -> d
     features = []
     for col in df.columns:
         immutable = immutable_cols is not None and col in immutable_cols
-        if is_float_dtype(df[col]):
+        if is_float_dtype(df[col]) or (is_integer_dtype(df[col]) and not _fits_count(df[col].dropna())):
             feature = {
                 "type": "continuous",
                 "name": col,
@@ -32,7 +33,7 @@ def infer_schema(df: pd.DataFrame, immutable_cols: list[str] | None = None) -> d
             }
         elif df[col].dtype == bool:
             feature = _categorical(col, df[col])
-        elif is_integer_dtype(df[col]):
+        elif is_integer_dtype(df[col]) and _fits_count(df[col].dropna()):
             feature = {
                 "type": "count",
                 "name": col,
@@ -50,10 +51,24 @@ def infer_schema(df: pd.DataFrame, immutable_cols: list[str] | None = None) -> d
         "n_samples": int(len(df)),
         "_note": (
             "Auto-generated schema. Review and adjust types as needed. "
-            "Integer columns default to count — consider categorical_ordinal "
+            "Integer columns become count or continuous depending on their spread — consider categorical_ordinal "
             "for ordered categories like ratings or class labels."
         ),
     }
+
+
+def _category_key(v) -> str:
+    """Booleans are written as the server writes them ("true"/"false")."""
+    if isinstance(v, (bool, np.bool_)):
+        return "true" if v else "false"
+    return str(v)
+
+
+def _fits_count(nums: pd.Series) -> bool:
+    """Counts are synthesized as Poisson; wide or negative integers must be continuous."""
+    if (nums < 0).any():
+        return False
+    return len(nums) < 2 or nums.var() <= 2 * nums.mean()
 
 
 def _categorical(col: str, series: pd.Series) -> dict:
@@ -61,7 +76,7 @@ def _categorical(col: str, series: pd.Series) -> dict:
     return {
         "type": "categorical",
         "name": col,
-        "valid_categories": {str(k): round(float(v), 6) for k, v in counts.items()},
+        "valid_categories": {_category_key(k): round(float(v), 6) for k, v in counts.items()},
     }
 
 
@@ -153,6 +168,10 @@ def _summarize_like(base: dict, s: pd.Series) -> dict:
         }
     else:
         feature = _observed(name, s, None)  # categorical, or a type this version does not know
+        if s.dtype == bool and kind == "categorical":
+            # match the baseline's spelling ("True" from a CSV, "true" from the SDK)
+            spelled = {str(k).lower(): k for k in base.get("valid_categories", {})}
+            feature["valid_categories"] = {spelled.get(k, k): v for k, v in feature["valid_categories"].items()}
     feature["immutable"] = bool(base.get("immutable", False))
     return feature
 

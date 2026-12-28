@@ -134,7 +134,7 @@ def test_schema_has_note():
 def test_mixed_types():
     df = pd.DataFrame({
         "score": [0.1, 0.9],
-        "count": pd.array([1, 5], dtype="int64"),
+        "count": pd.array([1, 2], dtype="int64"),
         "label": ["pos", "neg"],
     })
     schema = infer_schema(df)
@@ -195,3 +195,10 @@ def test_like_extra_and_empty_columns():
     got = infer_schema_like(pd.DataFrame({"brand_new": [1.5, 2.5], "grade": [None, None]}), BASE)
     assert _feature(got, "brand_new")["type"] == "continuous"
     assert all(f["name"] != "grade" for f in got["features"])  # left out: the server reports it removed
+
+
+def test_wide_and_negative_integers_are_continuous_and_bools_lowercase():
+    df = pd.DataFrame({"amount": [250, 9000, 3200], "delta": [-1, 0, 1], "flag": [True, False, True]})
+    features = {f["name"]: f for f in infer_schema(df)["features"]}
+    assert features["amount"]["type"] == features["delta"]["type"] == "continuous"
+    assert set(features["flag"]["valid_categories"]) == {"true", "false"}

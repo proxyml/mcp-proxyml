@@ -11,6 +11,11 @@ rather than written at release time.
 
 ## [Unreleased]
 
+### Fixed
+- `proxyml_infer_schema` typed every integer column as a count; widely spread or negative integers are now continuous.
+- Boolean categories are written as "true"/"false", matching the server.
+- `proxyml_detect_drift` returns an error result instead of raising.
+
 ## [0.1.14] - 2026-11-30
 
 ### Added

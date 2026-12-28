@@ -79,7 +79,7 @@ async def proxyml_infer_schema(
     can allow for small training sets. If you upload the schema unedited, also add
     "source": "data"; if you changed types or statistics by hand, "hand_written".
     It is reported as baseline_source on drift checks (unknown if left out).
-    Integer columns default to 'count'; consider 'categorical_ordinal' for
+    Integer columns become 'count' or 'continuous' by spread; consider 'categorical_ordinal' for
     ordered categories like ratings or education level.
     """
     if not os.path.isfile(csv_path):
@@ -601,7 +601,8 @@ async def proxyml_detect_drift(
     """
     async with _client() as c:
         r = await c.get("/explain/diff", params={"version_a": version_a, "version_b": version_b})
-        r.raise_for_status()
+        if not r.is_success:
+            return _result(r)
         diff = r.json()
 
     return interpret_diff(diff, version_a, version_b, coefficient_threshold, fidelity_threshold)
@@ -726,7 +727,7 @@ async def proxyml_update_surrogate(
     """Update the name or comments of a surrogate without retraining.
 
     Omit a parameter to leave that field unchanged.
-    Pass null/None to clear a field.
+    Pass an empty string to blank a field.
     """
     payload: dict = {}
     if name is not None:
