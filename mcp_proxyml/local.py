@@ -14,7 +14,7 @@ import httpx
 from proxyml_core.export import ExportError, SurrogateExport
 from proxyml_core.inference import CONTRIBUTION_NOTE, LocalSurrogate
 from proxyml_core.inputs import InputError, normalize_values
-from proxyml_core.sampling import compute_outlier_score, synthesize_blended_neighbors
+from proxyml_core.neighbors import row_neighbors
 from proxyml_core.schema import FeatureSchema
 
 _cache: dict[tuple, tuple[LocalSurrogate, str | None]] = {}
@@ -93,13 +93,13 @@ def _described(model: LocalSurrogate, target_label) -> dict:
     }
 
 
-def counterfactual(model: LocalSurrogate, instance: list, target_label, n_neighbors: int, scale: float) -> dict:
-    found = model.counterfactuals([instance], target_label, n_neighbors, scale)[0]
+def counterfactual(model: LocalSurrogate, instance: list, target_label) -> dict:
+    found = model.counterfactuals([instance], target_label)[0]
     return {**found, **_described(model, target_label)}
 
 
-def counterfactuals(model: LocalSurrogate, instances: list, target_label, n_neighbors: int, scale: float) -> dict:
-    found = model.counterfactuals(instances, target_label, n_neighbors, scale)
+def counterfactuals(model: LocalSurrogate, instances: list, target_label) -> dict:
+    found = model.counterfactuals(instances, target_label)
     return {"results": found, **_described(model, target_label)}
 
 
@@ -116,11 +116,7 @@ async def blend(
         schema = FeatureSchema.from_dict(await _get(client, f"/schema/{schema_name}"))
         features = schema.features
         row = normalize_values(instance, features)
-        rows = await asyncio.to_thread(
-            synthesize_blended_neighbors,
-            instance=row, features=features, outlier_score=compute_outlier_score(row, features),
-            n=n, perturbation_scale=scale,
-        )
+        rows = await asyncio.to_thread(row_neighbors, row, features, n, scale)
         return {
             "n_samples": len(rows),
             "feature_names": [f.name for f in features],

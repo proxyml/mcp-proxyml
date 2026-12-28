@@ -565,14 +565,17 @@ async def proxyml_find_counterfactual(
     """Find a counterfactual: the nearest point that flips the prediction to target_label.
 
     A counterfactual is not guaranteed — check the 'counterfactual' field in the
-    response (None means none was found within the search budget).
+    response (None means the target cannot be reached).
 
     Array features (embeddings or other vectors) are never sent to the server: put null in an array feature's slot.
 
     Runs on this machine from the downloaded model: the values passed here are not sent.
+
+    n_neighbors and perturbation_scale are ignored (the answer is solved directly
+    from the model) and are accepted only so existing calls keep working.
     """
     async with _client() as c:
-        return await local.run(c, _result, version, lambda m: local.counterfactual(m, instance, target_label, n_neighbors, perturbation_scale))
+        return await local.run(c, _result, version, lambda m: local.counterfactual(m, instance, target_label))
 
 
 @mcp.tool()
@@ -788,9 +791,12 @@ async def proxyml_find_counterfactuals(
     Each result has a 'counterfactual' field (None if none was found).
 
     Runs on this machine from the downloaded model: the values passed here are not sent.
+
+    n_neighbors and perturbation_scale are ignored (the answer is solved directly
+    from the model) and are accepted only so existing calls keep working.
     """
     async with _client() as c:
-        return await local.run(c, _result, version, lambda m: local.counterfactuals(m, instances, target_label, n_neighbors, perturbation_scale))
+        return await local.run(c, _result, version, lambda m: local.counterfactuals(m, instances, target_label))
 
 
 @mcp.tool()
