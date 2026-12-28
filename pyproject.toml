@@ -21,6 +21,7 @@ dependencies = [
     "httpx>=0.27.0",
     "pandas>=1.5.0",
     "numpy>=1.23.0",
+    "proxyml-core>=0.5.0",
 ]
 
 [project.urls]
@@ -36,7 +37,7 @@ dev = [
     "pytest>=8.0.0",
 ]
 challenger = [
-    "proxyml[local]>=0.14.0",
+    "proxyml[local]>=0.16.0",
 ]
 
 [tool.pytest.ini_options]

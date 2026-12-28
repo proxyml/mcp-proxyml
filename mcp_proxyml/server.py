@@ -6,6 +6,7 @@ import httpx
 import pandas as pd
 from mcp.server.fastmcp import FastMCP
 
+from mcp_proxyml import local
 from mcp_proxyml.challenger import run_challenger
 from mcp_proxyml.drift import interpret_diff
 from mcp_proxyml.schema import infer_schema, infer_schema_like
@@ -444,19 +445,16 @@ async def proxyml_synthesize_data(
     them: try 0.3 to 1.0.
 
     Array features (embeddings or other vectors) are never sent to the server: put null in an array feature's slot.
+
+    With instance, the rows are generated on this machine and the instance is not sent.
     """
     if perturbation_scale is not None and instance is None:
         return {"error": True, "detail": "perturbation_scale only applies when instance is given."}
     async with _client() as c:
         if instance is None:
             payload = {"n": num_points, "schema_name": schema_name}
-            r = await c.post("/synthesize/neighbors", content=json.dumps(payload))
-        else:
-            payload = {"n": num_points, "instance": instance, "schema_name": schema_name}
-            if perturbation_scale is not None:
-                payload["perturbation_scale"] = perturbation_scale
-            r = await c.post("/synthesize/blended", content=json.dumps(payload))
-        return _result(r)
+            return _result(await c.post("/synthesize/neighbors", content=json.dumps(payload)))
+        return await local.blend(c, _result, schema_name, instance, num_points, perturbation_scale)
 
 
 # ---------------------------------------------------------------------------
@@ -540,13 +538,11 @@ async def proxyml_explain_local(
     intercept, and optionally probabilities and per-class contributions.
 
     Array features (embeddings or other vectors) are never sent to the server: put null in an array feature's slot.
+
+    Runs on this machine from the downloaded model: the values passed here are not sent.
     """
-    payload: dict = {"instance": instance}
-    if version is not None:
-        payload["version"] = version
     async with _client() as c:
-        r = await c.post("/explain/local", content=json.dumps(payload))
-        return _result(r)
+        return await local.run(c, _result, version, lambda m: local.explain(m, instance))
 
 
 @mcp.tool()
@@ -563,18 +559,11 @@ async def proxyml_find_counterfactual(
     response (None means none was found within the search budget).
 
     Array features (embeddings or other vectors) are never sent to the server: put null in an array feature's slot.
+
+    Runs on this machine from the downloaded model: the values passed here are not sent.
     """
-    payload: dict = {
-        "instance": instance,
-        "target_label": target_label,
-        "n_neighbors": n_neighbors,
-        "perturbation_scale": perturbation_scale,
-    }
-    if version is not None:
-        payload["version"] = version
     async with _client() as c:
-        r = await c.post("/explain/counterfactual", content=json.dumps(payload))
-        return _result(r)
+        return await local.run(c, _result, version, lambda m: local.counterfactual(m, instance, target_label, n_neighbors, perturbation_scale))
 
 
 @mcp.tool()
@@ -635,13 +624,11 @@ async def proxyml_predict_batch(
     a dev model's output on the same synthetic samples.
 
     Array features (embeddings or other vectors) are never sent to the server: put null in an array feature's slot.
+
+    Runs on this machine from the downloaded model: the values passed here are not sent.
     """
-    payload: dict = {"inputs": instances}
-    if version is not None:
-        payload["version"] = version
     async with _client() as c:
-        r = await c.post("/surrogate/predict/batch", content=json.dumps(payload))
-        return _result(r)
+        return await local.run(c, _result, version, lambda m: local.predict_batch(m, instances))
 
 
 # ---------------------------------------------------------------------------
@@ -687,13 +674,11 @@ async def proxyml_explain_local_batch(
     efficient. Returns a 'results' list in the same order as instances.
 
     Array features (embeddings or other vectors) are never sent to the server: put null in an array feature's slot.
+
+    Runs on this machine from the downloaded model: the values passed here are not sent.
     """
-    payload: dict = {"instances": instances}
-    if version is not None:
-        payload["version"] = version
     async with _client() as c:
-        r = await c.post("/explain/local/batch", content=json.dumps(payload))
-        return _result(r)
+        return await local.run(c, _result, version, lambda m: local.explain_batch(m, instances))
 
 
 # ---------------------------------------------------------------------------
@@ -773,13 +758,11 @@ async def proxyml_predict(
     a regression value. Use proxyml_predict_batch for multiple instances.
 
     Array features (embeddings or other vectors) are never sent to the server: put null in an array feature's slot.
+
+    Runs on this machine from the downloaded model: the values passed here are not sent.
     """
-    payload: dict = {"inputs": instance}
-    if version is not None:
-        payload["version"] = version
     async with _client() as c:
-        r = await c.post("/surrogate/predict", content=json.dumps(payload))
-        return _result(r)
+        return await local.run(c, _result, version, lambda m: local.predict(m, instance))
 
 
 @mcp.tool()
@@ -794,18 +777,11 @@ async def proxyml_find_counterfactuals(
 
     Equivalent to calling proxyml_find_counterfactual for each instance.
     Each result has a 'counterfactual' field (None if none was found).
+
+    Runs on this machine from the downloaded model: the values passed here are not sent.
     """
-    payload: dict = {
-        "instances": instances,
-        "target_label": target_label,
-        "n_neighbors": n_neighbors,
-        "perturbation_scale": perturbation_scale,
-    }
-    if version is not None:
-        payload["version"] = version
     async with _client() as c:
-        r = await c.post("/explain/counterfactual/batch", content=json.dumps(payload))
-        return _result(r)
+        return await local.run(c, _result, version, lambda m: local.counterfactuals(m, instances, target_label, n_neighbors, perturbation_scale))
 
 
 @mcp.tool()

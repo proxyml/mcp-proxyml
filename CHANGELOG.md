@@ -11,6 +11,10 @@ rather than written at release time.
 
 ## [Unreleased]
 
+### Changed
+- Predict, explain and counterfactual tools, and `proxyml_synthesize_data` with `instance`, now run on this machine.
+  The values you pass are no longer sent to the server. Requires `proxyml-core>=0.5.0`.
+
 ### Fixed
 - `proxyml_infer_schema` typed every integer column as a count; widely spread or negative integers are now continuous.
 - Boolean categories are written as "true"/"false", matching the server.

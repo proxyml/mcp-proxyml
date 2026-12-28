@@ -2,6 +2,8 @@ import asyncio
 import json
 
 import httpx
+
+from mcp_proxyml import local
 import pytest
 
 from mcp_proxyml import server
@@ -321,22 +323,55 @@ def test_put_schema_forwards_source(monkeypatch):
     assert seen["body"]["source"] == "hand_written"
 
 
-def test_synthesize_data_sends_perturbation_scale_only_when_given(monkeypatch):
-    bodies = []
+LOCAL_SCHEMA = [
+    {"type": "continuous", "name": "income", "mean": 50000.0, "std": 10000.0, "min": 0.0, "max": 100000.0},
+    {"type": "categorical", "name": "city", "valid_categories": {"a": 0.5, "b": 0.5}},
+]
+LOCAL_EXPORT = {
+    "task": "classification", "classes": ["no", "yes"], "intercept": 0.0, "version": "v1",
+    "features": [
+        {"name": "income", "type": "continuous", "scaler_mean": 50000.0, "scaler_scale": 10000.0, "coefficient": 2.0},
+        {"name": "city", "type": "categorical", "ohe_categories": ["a", "b"], "category_coefficients": [0.5, -0.5]},
+    ],
+    "schema_definition": LOCAL_SCHEMA,
+}
+
+
+def test_inference_tools_never_send_the_rows(monkeypatch):
+    """Only GETs: the model and schema come down, nothing about the rows goes up."""
+    seen = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        bodies.append((request.url.path, json.loads(request.content)))
-        return httpx.Response(200, json={"samples": []})
+        seen.append(request.method)
+        assert not request.content and "41234" not in str(request.url)
+        if request.url.path.endswith("/surrogate/models"):
+            return httpx.Response(200, json={"models": [{"version": "v1"}], "total": 1})
+        if request.url.path.endswith("/export"):
+            return httpx.Response(200, json=LOCAL_EXPORT)
+        return httpx.Response(200, json={"features": LOCAL_SCHEMA})
 
-    monkeypatch.setenv("PROXYML_API_KEY", "account-key")
+    monkeypatch.setenv("PROXYML_API_KEY", "local-key")
     _mock_ci(monkeypatch, handler)
+    local._cache.clear()
+    row = [41234.0, "b"]
 
-    asyncio.run(proxyml_synthesize_data("s", 5, instance=[1, 2]))
-    asyncio.run(proxyml_synthesize_data("s", 5, instance=[1, 2], perturbation_scale=0.5))
+    assert asyncio.run(server.proxyml_predict(row))["prediction"] == "no"
+    assert asyncio.run(server.proxyml_predict_batch([row, [90000.0, "a"]]))["predictions"] == ["no", "yes"]
+    assert asyncio.run(server.proxyml_explain_local(row))["feature_contributions"]
+    assert asyncio.run(server.proxyml_explain_local_batch([row]))["results"]
+    assert asyncio.run(server.proxyml_find_counterfactual(row, "yes", perturbation_scale=1.0))["counterfactual"]
+    assert asyncio.run(server.proxyml_find_counterfactuals([row], "yes", perturbation_scale=1.0))["results"]
+    assert asyncio.run(proxyml_synthesize_data("s", 5, instance=row))["n_samples"] == 5
+    assert seen and set(seen) == {"GET"}
+    assert asyncio.run(server.proxyml_predict([1.0]))["error"] is True
 
-    assert bodies[0][0].endswith("/synthesize/blended")
-    assert "perturbation_scale" not in bodies[0][1]
-    assert bodies[1][1]["perturbation_scale"] == 0.5
+
+def test_local_tools_pass_api_errors_through(monkeypatch):
+    monkeypatch.setenv("PROXYML_API_KEY", "local-key")
+    _mock_ci(monkeypatch, lambda r: httpx.Response(429, json={"detail": "Monthly limit reached"}))
+    local._cache.clear()
+    result = asyncio.run(server.proxyml_predict([1.0, "a"]))
+    assert result == {"error": True, "status_code": 429, "detail": "Monthly limit reached"}
 
 
 def test_synthesize_data_rejects_perturbation_scale_without_instance(monkeypatch):
