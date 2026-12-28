@@ -202,3 +202,10 @@ def test_wide_and_negative_integers_are_continuous_and_bools_lowercase():
     features = {f["name"]: f for f in infer_schema(df)["features"]}
     assert features["amount"]["type"] == features["delta"]["type"] == "continuous"
     assert set(features["flag"]["valid_categories"]) == {"true", "false"}
+
+
+def test_infer_schema_refuses_columns_that_look_like_raw_values():
+    df = pd.DataFrame({"email": [f"user{i}@example.com" for i in range(30)]})
+    with pytest.raises(ValueError, match="email"):
+        infer_schema(df)
+    assert infer_schema(df, allow_high_cardinality=["email"])["features"]

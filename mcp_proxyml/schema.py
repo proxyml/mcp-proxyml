@@ -7,7 +7,11 @@ from pandas.api.types import is_float_dtype, is_integer_dtype
 logger = logging.getLogger(__name__)
 
 
-def infer_schema(df: pd.DataFrame, immutable_cols: list[str] | None = None) -> dict:
+def infer_schema(
+    df: pd.DataFrame,
+    immutable_cols: list[str] | None = None,
+    allow_high_cardinality: list[str] | None = None,
+) -> dict:
     """Infer a ProxyML feature schema from a DataFrame.
 
     Small non-negative integers that look like counts become 'count'; wide or
@@ -42,6 +46,8 @@ def infer_schema(df: pd.DataFrame, immutable_cols: list[str] | None = None) -> d
             }
         else:
             feature = _categorical(col, df[col])
+            if col not in (allow_high_cardinality or []):
+                _check_categories(list(feature["valid_categories"]), int(df[col].count()), col)
         feature["immutable"] = immutable
         features.append(feature)
     return {
@@ -69,6 +75,19 @@ def _fits_count(nums: pd.Series) -> bool:
     if (nums < 0).any():
         return False
     return len(nums) < 2 or nums.var() <= 2 * nums.mean()
+
+
+# Every distinct category is uploaded, so a column of names, emails or ids would send raw data.
+MAX_CATEGORIES = 100
+
+
+def _check_categories(values: list, n_rows: int, name: str) -> None:
+    if len(values) > MAX_CATEGORIES or (n_rows >= 20 and len(values) > n_rows / 2):
+        raise ValueError(
+            f"Column '{name}' has {len(values)} distinct values in {n_rows} rows. Category names are "
+            "uploaded with the schema, so this looks like raw data (names, emails, ids, free text). "
+            f"Remove the column, or list it in allow_high_cardinality to upload its values."
+        )
 
 
 def _categorical(col: str, series: pd.Series) -> dict:
@@ -133,6 +152,15 @@ def _observed(name: str, s: pd.Series, nums: pd.Series | None) -> dict:
             "valid_categories": {str(k): round(v, 6) for k, v in _frequencies(s).items()}}
 
 
+def _new_values(base: dict, feature: dict) -> list:
+    """Category names in a drift summary that the model's schema does not already hold."""
+    observed = feature.get("valid_categories") or feature.get("categories") or []
+    if feature.get("type") == "numeric_ordinal":
+        return []
+    known = {str(k).lower() for k in (base.get("valid_categories") or base.get("categories") or [])}
+    return [k for k in observed if str(k).lower() not in known]
+
+
 def _summarize_like(base: dict, s: pd.Series) -> dict:
     name = base["name"]
     nums = _as_numbers(s)
@@ -172,6 +200,7 @@ def _summarize_like(base: dict, s: pd.Series) -> dict:
             # match the baseline's spelling ("True" from a CSV, "true" from the SDK)
             spelled = {str(k).lower(): k for k in base.get("valid_categories", {})}
             feature["valid_categories"] = {spelled.get(k, k): v for k, v in feature["valid_categories"].items()}
+    _check_categories(_new_values(base, feature), len(s), name)
     feature["immutable"] = bool(base.get("immutable", False))
     return feature
 

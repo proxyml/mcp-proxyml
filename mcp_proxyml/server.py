@@ -70,6 +70,7 @@ def _result(r: httpx.Response) -> dict:
 async def proxyml_infer_schema(
     csv_path: str,
     immutable_cols: list[str] | None = None,
+    allow_high_cardinality: list[str] | None = None,
 ) -> dict:
     """Infer a ProxyML feature schema from a local CSV file.
 
@@ -79,13 +80,20 @@ async def proxyml_infer_schema(
     can allow for small training sets. If you upload the schema unedited, also add
     "source": "data"; if you changed types or statistics by hand, "hand_written".
     It is reported as baseline_source on drift checks (unknown if left out).
+    A text column with many distinct values (names, emails, ids) is refused, because
+    category names are uploaded with the schema; list it in allow_high_cardinality
+    only if the user agrees to upload its values.
+
     Integer columns become 'count' or 'continuous' by spread; consider 'categorical_ordinal' for
     ordered categories like ratings or education level.
     """
     if not os.path.isfile(csv_path):
         return {"error": True, "detail": f"File not found or not a file: {csv_path}"}
     df = pd.read_csv(csv_path)
-    return infer_schema(df, immutable_cols)
+    try:
+        return infer_schema(df, immutable_cols, allow_high_cardinality)
+    except ValueError as exc:
+        return {"error": True, "detail": str(exc)}
 
 
 # ---------------------------------------------------------------------------
@@ -337,7 +345,10 @@ async def proxyml_check_data_drift(
             ),
             "array_features": arrays,
         }
-    summary = infer_schema_like(df, baseline) if baseline is not None else infer_schema(df)
+    try:
+        summary = infer_schema_like(df, baseline) if baseline is not None else infer_schema(df)
+    except ValueError as exc:
+        return {"error": True, "detail": str(exc)}
     payload: dict = {"n_samples": int(len(df)), "features": summary["features"]}
     if label is not None:
         payload["label"] = label
