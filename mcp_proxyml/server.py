@@ -442,8 +442,8 @@ async def proxyml_synthesize_data(
 ) -> dict:
     """Generate synthetic samples from the stored feature schema.
 
-    If instance is provided, blends schema samples with perturbations around
-    that point (useful for local explanations and counterfactual search).
+    If instance is provided, returns variations of that row only (useful for local
+    explanations), without rows drawn from the whole schema.
     Returns samples, feature_names, and feature_types.
 
     perturbation_scale (0 < value <= 1, only with instance): how far the local
@@ -565,7 +565,7 @@ async def proxyml_find_counterfactual(
     """Find a counterfactual: the nearest point that flips the prediction to target_label.
 
     A counterfactual is not guaranteed — check the 'counterfactual' field in the
-    response (None means the target cannot be reached).
+    response (None means none was found; see "warning").
 
     Array features (embeddings or other vectors) are never sent to the server: put null in an array feature's slot.
 

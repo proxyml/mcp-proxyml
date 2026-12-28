@@ -14,7 +14,9 @@ rather than written at release time.
 ### Changed
 - Predict, explain and counterfactual tools, and `proxyml_synthesize_data` with `instance`, now run on this machine.
   The values you pass are no longer sent to the server.
-  Counterfactuals are solved directly; `n_neighbors` and `perturbation_scale` are ignored. Requires `proxyml-core>=0.5.0`.
+  Counterfactuals are solved directly; `n_neighbors` and `perturbation_scale` are ignored.
+  A regression point target may find nothing. With `instance`, synthesis returns variations of that row only.
+  `outlier_score` has a new definition. Requires `proxyml-core>=0.5.0`.
 
 ### Fixed
 - `proxyml_infer_schema` typed every integer column as a count; widely spread or negative integers are now continuous.
