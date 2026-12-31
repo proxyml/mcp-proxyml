@@ -11,6 +11,8 @@ rather than written at release time.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
 ### Changed
 - Requires proxyml-core 0.6.0.
 
