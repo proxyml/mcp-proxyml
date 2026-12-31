@@ -8,6 +8,26 @@ from proxyml_core.schema import integer_kind
 logger = logging.getLogger(__name__)
 
 
+def _check_usable(df: pd.DataFrame) -> None:
+    """Refuse columns with nothing to summarize, or whose mean would not be a number."""
+    if len(df) == 0:
+        raise ValueError("The data has no rows.")
+    empty, infinite = [], []
+    for col in df.columns:
+        s = df[col]
+        if s.isna().all():
+            empty.append(str(col))
+        elif is_float_dtype(s) and np.isinf(s.to_numpy(dtype=float, na_value=np.nan)).any():
+            infinite.append(str(col))
+    problems = []
+    if empty:
+        problems.append(f"Drop columns without any values: {', '.join(empty)}.")
+    if infinite:
+        problems.append(f"Replace the infinite values, or drop the rows, in: {', '.join(infinite)}.")
+    if problems:
+        raise ValueError(" ".join(problems))
+
+
 def infer_schema(
     df: pd.DataFrame,
     immutable_cols: list[str] | None = None,
@@ -24,6 +44,7 @@ def infer_schema(
         if unknown:
             logger.warning("immutable_cols not found in DataFrame and will be ignored: %s", sorted(unknown))
 
+    _check_usable(df)
     features = []
     for col in df.columns:
         immutable = immutable_cols is not None and col in immutable_cols
@@ -227,9 +248,11 @@ def infer_schema_like(df: pd.DataFrame, baseline_features: list[dict], allow_hig
     features: list[dict] = []
     for col in df.columns:
         s = df[col].dropna()
+        if len(s) == 0:
+            continue
+        _check_usable(s.to_frame())
         if col in known:
-            if len(s) > 0:
-                features.append(_summarize_like(known[col], s, col in (allow_high_cardinality or [])))
+            features.append(_summarize_like(known[col], s, col in (allow_high_cardinality or [])))
         else:
             features.extend(infer_schema(df[[col]], allow_high_cardinality=allow_high_cardinality)["features"])
     return {"features": features, "n_samples": int(len(df))}

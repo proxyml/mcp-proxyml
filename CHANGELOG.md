@@ -11,6 +11,10 @@ rather than written at release time.
 
 ## [Unreleased]
 
+### Fixed
+- Schema inference refuses columns without any values and columns with infinite values, naming all of them, instead of
+  failing later at upload with an unrelated message.
+
 ## [0.3.0] - 2026-12-31
 
 ### Changed

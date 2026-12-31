@@ -1,4 +1,5 @@
 import math
+import numpy as np
 import pandas as pd
 import pytest
 from mcp_proxyml.schema import infer_schema, infer_schema_like
@@ -234,3 +235,13 @@ def test_statistics_survive_tiny_values_and_many_categories():
     assert tiny["mean"] == pytest.approx(2e-8) and tiny["std"] > 0
     for k in range(2, 101):
         FeatureSchema.from_dict(infer_schema(pd.DataFrame({"c": [f"x{i}" for i in range(k)] * 5})))
+
+
+def test_unusable_columns_are_all_named_and_empty_ones_skipped_for_drift():
+    df = pd.DataFrame({"ok": [1.0, 2.5], "gone": [np.nan, np.nan], "ratio": [1.0, np.inf]})
+    with pytest.raises(ValueError, match=r"without any values: gone\..*infinite.*in: ratio\."):
+        infer_schema(df)
+    base = infer_schema(df[["ok"]])["features"]
+    assert [f["name"] for f in infer_schema_like(df[["ok", "gone"]], base)["features"]] == ["ok"]
+    with pytest.raises(ValueError, match="infinite.*ok"):
+        infer_schema_like(pd.DataFrame({"ok": [1.0, np.inf]}), base)
