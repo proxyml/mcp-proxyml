@@ -217,3 +217,20 @@ def test_drift_summary_override_allows_new_raw_values():
     with pytest.raises(ValueError, match="city"):
         infer_schema_like(recent, base)
     assert infer_schema_like(recent, base, allow_high_cardinality=["city"])["features"]
+
+
+def test_narrow_integers_are_not_counts():
+    df = pd.DataFrame({"year": list(range(1990, 2020)) * 10, "rating": [1, 2, 3, 4, 5] * 60, "flag": [0, 0, 1] * 100})
+    features = {f["name"]: f for f in infer_schema(df)["features"]}
+    assert features["year"]["type"] == "continuous"
+    assert features["rating"]["type"] == "categorical_ordinal" and features["rating"]["categories"] == [1, 2, 3, 4, 5]
+    assert features["flag"]["type"] == "categorical_ordinal"
+
+
+def test_statistics_survive_tiny_values_and_many_categories():
+    from proxyml_core.schema import FeatureSchema
+
+    tiny = infer_schema(pd.DataFrame({"t": [1e-8, 2e-8, 3e-8]}))["features"][0]
+    assert tiny["mean"] == pytest.approx(2e-8) and tiny["std"] > 0
+    for k in range(2, 101):
+        FeatureSchema.from_dict(infer_schema(pd.DataFrame({"c": [f"x{i}" for i in range(k)] * 5})))

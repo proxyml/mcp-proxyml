@@ -85,8 +85,8 @@ async def proxyml_infer_schema(
     category names are uploaded with the schema; list it in allow_high_cardinality
     only if the user agrees to upload its values.
 
-    Integer columns become 'count' or 'continuous' by spread; consider 'categorical_ordinal' for
-    ordered categories like ratings or education level.
+    Integer columns become 'count', 'categorical_ordinal' (ratings, 0/1 flags) or 'continuous' by
+    range and spread; consider 'categorical_ordinal' for ordered text categories like education level.
     """
     if not os.path.isfile(csv_path):
         return {"error": True, "detail": f"File not found or not a file: {csv_path}"}

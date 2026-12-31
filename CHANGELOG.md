@@ -11,6 +11,16 @@ rather than written at release time.
 
 ## [Unreleased]
 
+### Changed
+- Requires proxyml-core 0.6.0.
+
+### Fixed
+- `proxyml_infer_schema` no longer treats every small integer column as a count: ratings and 0/1 flags become
+  `categorical_ordinal`, years and scores `continuous`. Regenerate the schema and retrain to benefit.
+- Statistics are no longer rounded to 6 decimals, which gave tiny-valued features a spread of 0 and could make the
+  probabilities of columns with many categories fail validation.
+- Predictions, explanations and counterfactuals return an error for NaN, infinite values and negative counts.
+
 ## [0.2.0] - 2026-12-28
 
 ### Changed

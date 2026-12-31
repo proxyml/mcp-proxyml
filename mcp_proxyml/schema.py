@@ -3,6 +3,7 @@ import logging
 import numpy as np
 import pandas as pd
 from pandas.api.types import is_float_dtype, is_integer_dtype
+from proxyml_core.schema import integer_kind
 
 logger = logging.getLogger(__name__)
 
@@ -14,9 +15,9 @@ def infer_schema(
 ) -> dict:
     """Infer a ProxyML feature schema from a DataFrame.
 
-    Small non-negative integers that look like counts become 'count'; wide or
-    negative ones become 'continuous'. Consider 'categorical_ordinal' for ordered
-    categories like ratings or education level.
+    Integers that look like counts become 'count', short runs of small numbers
+    (ratings, 0/1 flags) 'categorical_ordinal', and the rest (years, scores,
+    amounts) 'continuous'.
     """
     if immutable_cols:
         unknown = set(immutable_cols) - set(df.columns)
@@ -26,22 +27,32 @@ def infer_schema(
     features = []
     for col in df.columns:
         immutable = immutable_cols is not None and col in immutable_cols
-        if is_float_dtype(df[col]) or (is_integer_dtype(df[col]) and not _fits_count(df[col].dropna())):
+        nums = df[col].dropna()
+        kind = integer_kind(nums.to_numpy(dtype=float)) if is_integer_dtype(df[col]) else None
+        if is_float_dtype(df[col]) or kind == "continuous":
             feature = {
                 "type": "continuous",
                 "name": col,
-                "mean": round(float(np.nanmean(df[col])), 6),
-                "std": round(float(np.nanstd(df[col])), 6),
+                "mean": float(np.nanmean(df[col])),
+                "std": float(np.nanstd(df[col])),
                 "min": float(np.nanmin(df[col])),
                 "max": float(np.nanmax(df[col])),
             }
         elif df[col].dtype == bool:
             feature = _categorical(col, df[col])
-        elif is_integer_dtype(df[col]) and _fits_count(df[col].dropna()):
+        elif kind == "categorical_ordinal":
+            freq = nums.astype(int).value_counts(normalize=True).sort_index()
+            feature = {
+                "type": "categorical_ordinal",
+                "name": col,
+                "categories": [int(v) for v in freq.index],
+                "probabilities": [_share(p) for p in freq],
+            }
+        elif kind == "count":
             feature = {
                 "type": "count",
                 "name": col,
-                "lambda": round(float(np.nanmean(df[col])), 6),
+                "lambda": float(np.nanmean(df[col])),
                 "max": float(np.nanmax(df[col])),
             }
         else:
@@ -57,8 +68,8 @@ def infer_schema(
         "n_samples": int(len(df)),
         "_note": (
             "Auto-generated schema. Review and adjust types as needed. "
-            "Integer columns become count or continuous depending on their spread — consider categorical_ordinal "
-            "for ordered categories like ratings or class labels."
+            "Integer columns become count, categorical_ordinal (ratings, flags) or continuous depending on "
+            "their range and spread."
         ),
     }
 
@@ -70,11 +81,9 @@ def _category_key(v) -> str:
     return str(v)
 
 
-def _fits_count(nums: pd.Series) -> bool:
-    """Counts are synthesized as Poisson; wide or negative integers must be continuous."""
-    if (nums < 0).any():
-        return False
-    return len(nums) < 2 or nums.var() <= 2 * nums.mean()
+def _share(p) -> float:
+    """A category's frequency. Fewer decimals can push the total too far from 1 to be accepted."""
+    return round(float(p), 12)
 
 
 # Every distinct category is uploaded, so a column of names, emails or ids would send raw data.
@@ -95,7 +104,7 @@ def _categorical(col: str, series: pd.Series) -> dict:
     return {
         "type": "categorical",
         "name": col,
-        "valid_categories": {_category_key(k): round(float(v), 6) for k, v in counts.items()},
+        "valid_categories": {_category_key(k): _share(v) for k, v in counts.items()},
     }
 
 
@@ -140,7 +149,7 @@ def _continuous(name: str, nums: pd.Series) -> dict:
     nums = nums.astype(float)
     return {
         "type": "continuous", "name": name,
-        "mean": round(float(np.nanmean(nums)), 6), "std": round(float(np.nanstd(nums)), 6),
+        "mean": float(np.nanmean(nums)), "std": float(np.nanstd(nums)),
         "min": float(np.nanmin(nums)), "max": float(np.nanmax(nums)),
     }
 
@@ -149,7 +158,7 @@ def _observed(name: str, s: pd.Series, nums: pd.Series | None) -> dict:
     if nums is not None:
         return _continuous(name, nums)
     return {"type": "categorical", "name": name,
-            "valid_categories": {str(k): round(v, 6) for k, v in _frequencies(s).items()}}
+            "valid_categories": {str(k): _share(v) for k, v in _frequencies(s).items()}}
 
 
 def _new_values(base: dict, feature: dict) -> list:
@@ -171,7 +180,7 @@ def _summarize_like(base: dict, s: pd.Series, allowed: bool = False) -> dict:
         if nums is None or not (nums % 1 == 0).all() or (nums < 0).any():
             feature = _observed(name, s, nums)
         else:
-            feature = {"type": "count", "name": name, "lambda": round(float(nums.mean()), 6), "max": float(nums.max())}
+            feature = {"type": "count", "name": name, "lambda": float(nums.mean()), "max": float(nums.max())}
     elif kind == "numeric_ordinal":
         if nums is None or not (nums % 1 == 0).all():
             feature = _observed(name, s, nums)
@@ -179,7 +188,7 @@ def _summarize_like(base: dict, s: pd.Series, allowed: bool = False) -> dict:
             feature = {
                 "type": "numeric_ordinal", "name": name,
                 "categories": sorted({int(v) for v in nums}),
-                "mean": round(float(nums.mean()), 6), "std": round(float(nums.std(ddof=0)), 6),
+                "mean": float(nums.mean()), "std": float(nums.std(ddof=0)),
             }
     elif kind == "categorical_ordinal":
         freq = _frequencies(s)
@@ -191,8 +200,8 @@ def _summarize_like(base: dict, s: pd.Series, allowed: bool = False) -> dict:
         feature = {
             "type": "categorical_ordinal", "name": name,
             "categories": [*base["categories"], *extra],
-            "probabilities": [round(by_text.get(str(c), 0.0), 6) for c in base["categories"]]
-                             + [round(freq[k], 6) for k in extra],
+            "probabilities": [_share(by_text.get(str(c), 0.0)) for c in base["categories"]]
+                             + [_share(freq[k]) for k in extra],
         }
     else:
         feature = _observed(name, s, None)  # categorical, or a type this version does not know
