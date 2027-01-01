@@ -11,6 +11,8 @@ rather than written at release time.
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
 ### Added
 - Local explanations return `direction`, which says what the sign of a contribution means and names the classes. The tool
   descriptions ask the assistant to read it before describing an effect.
