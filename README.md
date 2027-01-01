@@ -1,5 +1,7 @@
 # mcp-proxyml
 
+<!-- mcp-name: io.github.proxyml/mcp-proxyml -->
+
 MCP server for the [ProxyML](https://proxyml.ai) API. Gives Claude (and other MCP clients) direct access to ProxyML's surrogate modelling and explainability tools.
 
 ## Prerequisites

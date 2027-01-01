@@ -11,6 +11,11 @@ rather than written at release time.
 
 ## [Unreleased]
 
+## [0.6.1] - 2027-01-01
+
+### Added
+- `server.json` and an ownership line in the README, for the official MCP registry.
+
 ## [0.6.0] - 2027-01-01
 
 ### Added

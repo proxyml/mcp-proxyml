@@ -1,0 +1,41 @@
+# Lists the released version in the official MCP registry (registry.modelcontextprotocol.io).
+# Run it by hand from the Actions tab, after the version in server.json is on PyPI.
+# GitHub vouches for the repository, so there is no token or secret to keep.
+name: Publish to MCP registry
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # proves to the registry that this is the proxyml organization
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # To upgrade, change both: the hash is the archive's sha256 on the release page.
+      PUBLISHER_VERSION: v1.8.69
+      PUBLISHER_SHA256: f750aaa8036cc1073286149f22e1d45a11bbc06b6854b64486d812d24e4217be
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --output publisher.tar.gz \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${PUBLISHER_SHA256}  publisher.tar.gz" | sha256sum --check
+          tar xzf publisher.tar.gz mcp-publisher
+
+      - name: Check server.json
+        run: ./mcp-publisher validate server.json --offline
+
+      - name: Sign in to the registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish
+        run: ./mcp-publisher publish server.json

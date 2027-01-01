@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.proxyml/mcp-proxyml",
+  "title": "ProxyML",
+  "description": "Explain tabular ML models, find counterfactuals and check drift without uploading your dataset.",
+  "version": "0.6.1",
+  "websiteUrl": "https://proxyml.ai",
+  "repository": {
+    "url": "https://github.com/proxyml/mcp-proxyml",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "mcp-proxyml",
+      "version": "0.6.1",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "PROXYML_API_KEY",
+          "description": "Your ProxyML API key. Sign up free at https://proxyml.ai",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "PROXYML_CI_TOKEN",
+          "description": "Only for uploading challenger models to a dashboard project: that project's CI token",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
