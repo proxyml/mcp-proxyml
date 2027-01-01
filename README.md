@@ -107,6 +107,7 @@ No other environment variables are accessed.
 | `proxyml_train_surrogate` | The rows and predictions you pass it, whatever they are. Pass synthetic rows to keep real data local |
 | `proxyml_predict` / `proxyml_predict_batch` | Nothing about your rows — the model is downloaded and run locally |
 | `proxyml_explain_local` / `proxyml_explain_local_batch` | Nothing about your rows — run locally |
+| `proxyml_check_fidelity` | Nothing about your rows — compared locally. The assistant sees totals, never values from the file |
 | `proxyml_find_counterfactual` / `proxyml_find_counterfactuals` | Nothing about your rows — searched locally |
 | `proxyml_list_surrogates` / `proxyml_get_summary` / `proxyml_export_surrogate` / `proxyml_diff_models` / `proxyml_detect_drift` | Version IDs and/or threshold values (no feature data) |
 | `proxyml_get_usage` | Nothing |
@@ -167,6 +168,7 @@ hand a CI job.
 | `proxyml_delete_surrogate` | Delete a surrogate model by its UUID |
 | `proxyml_predict` | Get a surrogate prediction for a single instance |
 | `proxyml_predict_batch` | Get surrogate predictions for a list of instances |
+| `proxyml_check_fidelity` | Measure how often a surrogate agrees with your model on your own rows |
 
 ### Local challenger training
 
@@ -296,6 +298,31 @@ then compute the mean absolute error and tell me whether it's within 0.1.
 The surrogate acts as a proxy for production behaviour — if the dev model
 agrees with it within tolerance, it's likely behaving consistently with what
 was trained on real data.
+
+### Checking a surrogate on your own rows
+
+The metrics from training come from synthetic samples. To see how well a surrogate
+matches your model on real rows, give `proxyml_check_fidelity` a CSV with the
+surrogate's feature columns and one more column holding your model's predictions:
+
+```
+1. [agent runs: df["model_says"] = model.predict(df[features]); df.to_csv("scored.csv", index=False)]
+2. proxyml_check_fidelity("scored.csv", "model_says")
+   → metrics on your rows, metrics at training, the difference, and warnings
+```
+
+Example prompt for Claude Code:
+
+```
+Score customers.csv with the model in model.pkl and save the predictions in a new
+column of a copy. Then use proxyml_check_fidelity to tell me whether I can trust the
+latest surrogate's explanations. Don't print any rows.
+```
+
+Use the model's predictions, not the true outcomes: the question is whether the
+surrogate behaves like your model, not whether your model is right. The comparison
+runs on your machine, and the assistant gets totals, row numbers and column names,
+never values from the file.
 
 ### Counterfactual investigation
 

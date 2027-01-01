@@ -11,7 +11,9 @@ import os
 from collections.abc import Callable
 
 import httpx
+import pandas as pd
 from proxyml_core.export import ExportError, SurrogateExport
+from proxyml_core.fidelity import compare_predictions, scorable_rows
 from proxyml_core.inference import CONTRIBUTION_NOTE, LocalSurrogate
 from proxyml_core.inputs import InputError, normalize_values
 from proxyml_core.neighbors import row_neighbors
@@ -103,6 +105,46 @@ def counterfactual(model: LocalSurrogate, instance: list, target_label) -> dict:
 def counterfactuals(model: LocalSurrogate, instances: list, target_label) -> dict:
     found = model.counterfactuals(instances, target_label)
     return {"results": found, **_described(model, target_label)}
+
+
+def fidelity(model: LocalSurrogate, csv_path: str, predictions_col: str) -> dict:
+    """Compare the surrogate with the predictions in a CSV.
+
+    Whatever this returns or raises goes to the AI provider, so it must never repeat a value from the file. That
+    includes its column names: in a file without a header row they are somebody's data.
+    """
+    if predictions_col in model.feature_names:
+        raise ValueError(
+            f"'{predictions_col}' is a feature of this surrogate. Pass the column that holds the model's predictions."
+        )
+    df = pd.read_csv(csv_path)
+    # Array values are never scored, so a CSV need not have them.
+    needed = [f.name for f in model.features if f.type != "array"] + [predictions_col]
+    missing = [name for name in needed if name not in df.columns]
+    if missing:
+        raise ValueError(f"The CSV lacks these columns: {missing}. Its first line must be a header row.")
+    n_blank = int(df[predictions_col].isna().sum())
+    if n_blank:
+        raise ValueError(
+            f"{n_blank} of {len(df)} rows have no prediction in '{predictions_col}' (empty, or a word such as None or "
+            "NA that reads as empty). Every row needs one."
+        )
+    columns = [[None] * len(df) if f.type == "array" else df[f.name].tolist() for f in model.features]
+    rows = [list(row) for row in zip(*columns)]
+    kept, skipped = scorable_rows(rows, model.features)
+    if not kept:
+        why = f"Data row {skipped.index + 1}: {skipped.error.without_value}" if skipped else "The file has no rows."
+        raise ValueError(f"No row can be scored by the surrogate. {why}")
+    predictions = df[predictions_col].tolist()
+    result = compare_predictions(
+        model, [rows[i] for i in kept], [predictions[i] for i in kept],
+        n_skipped=len(rows) - len(kept), first_skipped=skipped, quote_values=False,
+    )
+    return {**result, "note": (
+        f"Agreement between the surrogate and the values in '{predictions_col}', which should be your model's own "
+        "predictions. If they are real outcomes instead, this measures something else. 'reported_metrics' comes from "
+        "the samples the surrogate was trained with."
+    )}
 
 
 async def blend(

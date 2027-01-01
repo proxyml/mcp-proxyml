@@ -650,6 +650,35 @@ async def proxyml_predict_batch(
         return await local.run(c, _result, version, lambda m: local.predict_batch(m, instances))
 
 
+@mcp.tool()
+async def proxyml_check_fidelity(
+    csv_path: str,
+    predictions_col: str,
+    version: str | None = None,
+) -> dict:
+    """Measure how often a surrogate agrees with the user's real model, on their own rows.
+
+    The metrics from training come from synthetic samples; this checks real rows. Use it before relying on
+    explanations or counterfactuals. Omit version for the latest surrogate.
+
+    csv_path is a local CSV with a header row, the surrogate's feature columns, and one column,
+    predictions_col, with the real model's prediction for each row. Other columns are ignored. This server
+    cannot call the user's model: if the file has no such column, write and run a short script that loads the
+    model and adds one. It must hold the model's PREDICTIONS (class labels, not probabilities), not the true
+    outcomes; do not pass a label column, and ask the user if you are unsure which one a column holds.
+
+    Returns 'metrics' (f1 and accuracy, or r2) on these rows, 'reported_metrics' from training, 'difference'
+    (the first minus the second), row counts and 'warnings'. Report the warnings to the user.
+
+    Runs on this machine from the downloaded model: the file is not sent, and the result contains totals only,
+    never values from the rows.
+    """
+    if not os.path.isfile(csv_path):
+        return {"error": True, "detail": f"File not found or not a file: {csv_path}"}
+    async with _client() as c:
+        return await local.run(c, _result, version, lambda m: local.fidelity(m, csv_path, predictions_col))
+
+
 # ---------------------------------------------------------------------------
 # Account
 # ---------------------------------------------------------------------------
