@@ -11,6 +11,8 @@ rather than written at release time.
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
 ### Added
 - `proxyml_check_fidelity`: measures how often a surrogate agrees with your model on your own rows, from a CSV with a
   column of the model's predictions. It runs locally, and the assistant gets totals, never values from the file.
