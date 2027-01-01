@@ -668,7 +668,8 @@ async def proxyml_check_fidelity(
     outcomes; do not pass a label column, and ask the user if you are unsure which one a column holds.
 
     Returns 'metrics' (f1 and accuracy, or r2) on these rows, 'reported_metrics' from training, 'difference'
-    (the first minus the second), row counts and 'warnings'. Report the warnings to the user.
+    (the first minus the second), row counts, 'unseen_categories' (per column, rows holding a category the
+    surrogate was not trained with) and 'warnings'. Report the warnings to the user.
 
     Runs on this machine from the downloaded model: the file is not sent, and the result contains totals only,
     never values from the rows.

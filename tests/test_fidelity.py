@@ -79,11 +79,12 @@ def test_gives_the_same_answer_as_the_sdk(check, monkeypatch, kind):
 
     df = frame(kind)
     df.loc[4, "income"] = np.nan
+    df.loc[7:9, "city"] = "elsewhere"
     ours = check(df, kind=kind)
     export = SurrogateExport.from_dict(_export(kind))
     monkeypatch.setattr(proxyml.client, "_load_surrogate", lambda version: (LocalSurrogate(export), None))
     sdk = proxyml.check_fidelity(df.drop(columns="model_says"), lambda f: df.loc[f.index, "model_says"])
-    for key in ("metrics", "reported_metrics", "difference", "n_rows", "n_skipped", "task", "model_version"):
+    for key in ("metrics", "reported_metrics", "difference", "n_rows", "n_skipped", "unseen_categories", "task", "model_version"):
         assert ours[key] == (pytest.approx(sdk[key]) if key in ("metrics", "difference") else sdk[key])
     assert ours.get("majority_share") == sdk.get("majority_share")
     assert ours["n_rows"] == 199 and "data row 5: Feature 'income'" in ours["warnings"][0]
@@ -145,7 +146,7 @@ def _with_visits_and_grade():
     export = _export("binary")
     export["features"] += [
         {"name": "visits", "type": "count", "scaler_mean": 1.0, "scaler_scale": 1.0, "coefficient": 0.1},
-        {"name": "grade", "type": "categorical_ordinal", "scaler_mean": 1.0, "scaler_scale": 1.0, "coefficient": 0.1},
+        {"name": "grade", "type": "categorical_ordinal", "ordinal_categories": ["1", "2", "3"], "coefficient": 0.1},
     ]
     export["schema_definition"] = export["schema_definition"] + [
         {"name": "visits", "type": "count", "lambda": 1.0, "min": 0, "max": 9},
@@ -161,5 +162,7 @@ def test_values_the_surrogate_has_not_seen_are_not_repeated(check, col, value, e
     df = frame().assign(visits=1, grade=2).astype({"city": object, "grade": object, "visits": object})
     df.loc[slice(None) if every_row else 3, col] = value
     result = check(df, export=_with_visits_and_grade())  # searches the answer for the value
-    if col != "visits":  # an unseen category is scored as unknown, not skipped
-        assert result["n_rows"] == 200
+    if col != "visits":  # an unseen category is scored as unknown, not skipped, and counted
+        n = 200 if every_row else 1
+        assert result["n_rows"] == 200 and result["unseen_categories"] == {col: n}
+        assert any(f"{n} of 200 scored rows have a value of '{col}'" in w for w in result["warnings"])

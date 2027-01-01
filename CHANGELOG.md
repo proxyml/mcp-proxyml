@@ -11,6 +11,10 @@ rather than written at release time.
 
 ## [Unreleased]
 
+### Added
+- `proxyml_check_fidelity` counts rows holding a category the surrogate was not trained with (`unseen_categories`) and
+  warns, naming the column but not the value.
+
 ## [0.5.0] - 2027-01-01
 
 ### Added

@@ -21,7 +21,7 @@ dependencies = [
     "httpx>=0.27.0",
     "pandas>=1.5.0",
     "numpy>=1.23.0",
-    "proxyml-core>=0.8.0",
+    "proxyml-core>=0.9.0",
 ]
 
 [project.urls]
