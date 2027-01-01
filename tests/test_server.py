@@ -357,8 +357,10 @@ def test_inference_tools_never_send_the_rows(monkeypatch):
 
     assert asyncio.run(server.proxyml_predict(row))["prediction"] == "no"
     assert asyncio.run(server.proxyml_predict_batch([row, [90000.0, "a"]]))["predictions"] == ["no", "yes"]
-    assert asyncio.run(server.proxyml_explain_local(row))["feature_contributions"]
-    assert asyncio.run(server.proxyml_explain_local_batch([row]))["results"]
+    explained = asyncio.run(server.proxyml_explain_local(row))
+    batch = asyncio.run(server.proxyml_explain_local_batch([row]))
+    assert explained["feature_contributions"] and batch["results"]
+    assert 'push towards "yes"' in explained["direction"] == batch["direction"]
     assert asyncio.run(server.proxyml_find_counterfactual(row, "yes", perturbation_scale=1.0))["counterfactual"]
     assert asyncio.run(server.proxyml_find_counterfactuals([row], "yes", perturbation_scale=1.0))["results"]
     assert asyncio.run(proxyml_synthesize_data("s", 5, instance=row))["n_samples"] == 5

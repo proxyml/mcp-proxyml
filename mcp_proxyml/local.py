@@ -77,11 +77,13 @@ def predict_batch(model: LocalSurrogate, instances: list) -> dict:
 
 
 def explain(model: LocalSurrogate, instance: list) -> dict:
-    return {**model.explain_rows([instance])[0], "task": model.task, "note": CONTRIBUTION_NOTE}
+    return {**model.explain_rows([instance])[0], "task": model.task, "direction": model.contribution_direction,
+            "note": CONTRIBUTION_NOTE}
 
 
 def explain_batch(model: LocalSurrogate, instances: list) -> dict:
-    return {"results": model.explain_rows(instances), "task": model.task, "note": CONTRIBUTION_NOTE}
+    return {"results": model.explain_rows(instances), "task": model.task, "direction": model.contribution_direction,
+            "note": CONTRIBUTION_NOTE}
 
 
 def _described(model: LocalSurrogate, target_label) -> dict:

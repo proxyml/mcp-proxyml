@@ -528,6 +528,9 @@ async def proxyml_list_surrogates(limit: int = 50, offset: int = 0) -> dict:
 async def proxyml_get_summary(version: str | None = None) -> dict:
     """Get feature importances and model summary for a surrogate.
 
+    Read 'direction' before describing any effect: it says which outcome a positive coefficient points at.
+    Features in 'unsigned_features' have a size but no direction.
+
     Omit version to use the most recently trained model.
     """
     async with _client() as c:
@@ -545,6 +548,9 @@ async def proxyml_explain_local(
 
     Returns prediction, feature_contributions (sorted by abs contribution),
     intercept, and optionally probabilities and per-class contributions.
+
+    Read 'direction' before describing any effect: it says which outcome a positive number points at.
+    In a two-class model that is the same class in every row, whichever one is predicted.
 
     Array features (embeddings or other vectors) are never sent to the server: put null in an array feature's slot.
 
@@ -583,6 +589,7 @@ async def proxyml_diff_models(version_a: str, version_b: str) -> dict:
     """Compare feature importances between two surrogate versions.
 
     Both surrogates must share the same task type and at least one feature.
+    'direction' says what the sign of a coefficient means, or warns that the versions' classes differ.
     """
     async with _client() as c:
         r = await c.get("/explain/diff", params={"version_a": version_a, "version_b": version_b})
@@ -684,6 +691,9 @@ async def proxyml_explain_local_batch(
 
     Equivalent to calling proxyml_explain_local for each instance, but more
     efficient. Returns a 'results' list in the same order as instances.
+
+    Read 'direction' before describing any effect: it says which outcome a positive number points at.
+    In a two-class model that is the same class in every row, whichever one is predicted.
 
     Array features (embeddings or other vectors) are never sent to the server: put null in an array feature's slot.
 
